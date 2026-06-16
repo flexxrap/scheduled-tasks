@@ -14,7 +14,7 @@
 ## Статус
 
 - [x] Phase 1 — shared logic + SQLite
-- [ ] Phase 2 — cron
+- [x] Phase 2 — cron
 - [ ] Phase 3 — systemd timer
 - [ ] Phase 4 — Celery Beat + CI
 
@@ -66,6 +66,50 @@ sqlite3 rates.db "SELECT * FROM rates ORDER BY id DESC LIMIT 10;"
 pip install -r requirements-dev.txt
 pytest
 ```
+
+## Вариант 1 — cron
+
+Самый простой способ: cron запускает `cron/run.sh` по расписанию. Скрипт
+активирует venv и вызывает `scripts/run_fetch.py`, весь вывод пишется в
+`logs/fetch_rate.log`.
+
+### Установка
+
+```bash
+chmod +x cron/run.sh
+
+# Открой редактор crontab
+crontab -e
+
+# Добавь строку (замени путь на реальный):
+0 * * * * /absolute/path/to/scheduled-tasks/cron/run.sh
+```
+
+Синтаксис crontab — пять полей перед командой: `minute hour day month weekday`.
+Примеры с разными интервалами есть в `cron/crontab.example`.
+
+### Логи
+
+```bash
+# Последние записи
+tail -f logs/fetch_rate.log
+
+# Посмотреть системный лог cron (Debian/Ubuntu)
+grep CRON /var/log/syslog | tail -20
+```
+
+### Плюсы и минусы
+
+| | |
+|---|---|
+| ✅ | Есть на любом Unix без установки |
+| ✅ | Одна строка конфига |
+| ❌ | Нет retry при падении — если скрипт упал, cron просто пропустил запуск |
+| ❌ | Нет встроенного алертинга — о сбоях узнаёшь только из лога |
+| ❌ | Нет зависимостей между задачами и контроля порядка запуска |
+
+**Когда использовать**: простые одиночные задачи на одном сервере, где потеря
+одного запуска не критична.
 
 ## Структура
 

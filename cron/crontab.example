@@ -1,0 +1,25 @@
+# ScheduledTasks Runner — crontab example
+#
+# Crontab format:
+#   minute  hour  day-of-month  month  day-of-week  command
+#     0-59  0-23      1-31       1-12      0-7
+#
+# Wildcards: * = any value, */N = every N units
+#
+# --- Examples ---
+#
+# Run every hour at :00
+0 * * * * /path/to/scheduled-tasks/cron/run.sh
+
+# Run every 15 minutes
+# */15 * * * * /path/to/scheduled-tasks/cron/run.sh
+
+# Run once a day at 08:00
+# 0 8 * * * /path/to/scheduled-tasks/cron/run.sh
+
+# --- How to install ---
+# 1. Replace /path/to/scheduled-tasks with the real absolute path
+# 2. Make the script executable:  chmod +x cron/run.sh
+# 3. Open your crontab:           crontab -e
+# 4. Paste the line above, save and exit
+# 5. Verify it was saved:         crontab -l
