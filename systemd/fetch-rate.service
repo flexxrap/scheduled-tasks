@@ -1,0 +1,14 @@
+[Unit]
+Description=Fetch currency exchange rates and save to SQLite
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Replace /opt/scheduled-tasks with the absolute path to the project.
+# Run the sed command from the project root before copying:
+#   sed -i 's|/opt/scheduled-tasks|'"$(pwd)"'|g' systemd/fetch-rate.service
+WorkingDirectory=/opt/scheduled-tasks
+ExecStart=/opt/scheduled-tasks/.venv/bin/python scripts/run_fetch.py
+StandardOutput=journal
+StandardError=journal

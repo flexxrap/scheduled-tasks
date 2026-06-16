@@ -1,0 +1,12 @@
+[Unit]
+Description=Run fetch-rate.service every hour
+Requires=fetch-rate.service
+
+[Timer]
+# Fire at the top of every hour: 00:00, 01:00, 02:00 ...
+OnCalendar=hourly
+# If the system was off during a scheduled run, execute immediately on next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

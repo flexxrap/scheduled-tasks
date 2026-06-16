@@ -15,7 +15,7 @@
 
 - [x] Phase 1 — shared logic + SQLite
 - [x] Phase 2 — cron
-- [ ] Phase 3 — systemd timer
+- [x] Phase 3 — systemd timer
 - [ ] Phase 4 — Celery Beat + CI
 
 ## Как устроено
@@ -110,6 +110,62 @@ grep CRON /var/log/syslog | tail -20
 
 **Когда использовать**: простые одиночные задачи на одном сервере, где потеря
 одного запуска не критична.
+
+## Вариант 2 — systemd timer
+
+Два файла: `.service` описывает что запускать, `.timer` — когда. systemd сам
+следит за состоянием, ведёт структурированный лог через journald и умеет
+запускать пропущенные задачи после перезагрузки (`Persistent=true`).
+
+### Установка
+
+```bash
+# 1. Вставь реальный путь к проекту вместо /opt/scheduled-tasks
+sed -i "s|/opt/scheduled-tasks|$(pwd)|g" systemd/fetch-rate.service
+
+# 2. Скопируй юниты
+sudo cp systemd/fetch-rate.service /etc/systemd/system/
+sudo cp systemd/fetch-rate.timer   /etc/systemd/system/
+
+# 3. Перезагрузи конфиги и запусти таймер
+sudo systemctl daemon-reload
+sudo systemctl enable --now fetch-rate.timer
+
+# Проверь, что таймер активен и видно следующее срабатывание
+systemctl status fetch-rate.timer
+```
+
+### Логи
+
+```bash
+# Следить за логами в реальном времени
+journalctl -u fetch-rate.service -f
+
+# Последние 50 строк
+journalctl -u fetch-rate.service -n 50
+
+# Все запуски с момента последней загрузки
+journalctl -u fetch-rate.service -b
+
+# Только ошибки
+journalctl -u fetch-rate.service -p err
+```
+
+### Плюсы и минусы
+
+| | |
+|---|---|
+| ✅ | Структурированный лог через journald — фильтрация, приоритеты, временны́е метки |
+| ✅ | `Persistent=true` — пропущенный запуск выполнится сразу после перезагрузки |
+| ✅ | `After=network-online.target` — не стартует пока нет сети |
+| ✅ | `systemctl status` сразу показывает статус и код последнего выхода |
+| ❌ | Два файла вместо одной строки crontab |
+| ❌ | Требует root для установки в `/etc/systemd/system/` |
+| ❌ | Только Linux |
+
+**Когда использовать**: задачи на Linux-сервере, где важно видеть историю
+запусков, получить нотификацию при сбое (`OnFailure=`), или гарантировать
+запуск после перезагрузки.
 
 ## Структура
 
