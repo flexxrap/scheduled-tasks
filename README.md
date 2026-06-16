@@ -1,5 +1,6 @@
 # ScheduledTasks Runner
 
+[![CI](https://github.com/flexxrap/scheduled-tasks/actions/workflows/ci.yml/badge.svg)](https://github.com/flexxrap/scheduled-tasks/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 
@@ -16,7 +17,7 @@
 - [x] Phase 1 — shared logic + SQLite
 - [x] Phase 2 — cron
 - [x] Phase 3 — systemd timer
-- [ ] Phase 4 — Celery Beat + CI
+- [x] Phase 4 — Celery Beat + CI
 
 ## Как устроено
 
@@ -58,13 +59,6 @@ python scripts/run_fetch.py
 
 ```bash
 sqlite3 rates.db "SELECT * FROM rates ORDER BY id DESC LIMIT 10;"
-```
-
-## Тесты
-
-```bash
-pip install -r requirements-dev.txt
-pytest
 ```
 
 ## Вариант 1 — cron
@@ -166,6 +160,87 @@ journalctl -u fetch-rate.service -p err
 **Когда использовать**: задачи на Linux-сервере, где важно видеть историю
 запусков, получить нотификацию при сбое (`OnFailure=`), или гарантировать
 запуск после перезагрузки.
+
+## Вариант 3 — Celery Beat
+
+Celery Beat — это планировщик внутри самого Celery. Beat кладёт задачу в
+Redis-очередь по расписанию, один или несколько воркеров забирают её и
+выполняют. Задача — та же `fetch_rate()` из `shared/`, обёрнутая в
+`@app.task` в `celery/tasks.py`.
+
+Beat и воркер запускаются как отдельные процессы. Для локального запуска
+поднимает всё `docker-compose.yml` (redis + worker + beat).
+
+### Запуск через Docker
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Worker и Beat стартуют автоматически вместе с Redis.
+
+### Запуск вручную (без Docker)
+
+```bash
+# В одном терминале — воркер
+PYTHONPATH=celery:. celery -A celery_app worker --loglevel=info
+
+# В другом — beat (планировщик)
+PYTHONPATH=celery:. celery -A celery_app beat --loglevel=info
+```
+
+`PYTHONPATH=celery:.` нужен, чтобы Python видел `celery_app.py` (из папки
+`celery/`) и `shared/` (из корня проекта) — без конфликта с пакетом
+`celery`.
+
+### Мониторинг через Flower
+
+```bash
+pip install flower
+PYTHONPATH=celery:. celery -A celery_app flower
+# открой http://localhost:5555 — список задач, статусы, история
+```
+
+### Плюсы и минусы
+
+| | |
+|---|---|
+| ✅ | Retry из коробки — `@app.task(autoretry_for=(Exception,), max_retries=3)` |
+| ✅ | Несколько воркеров — горизонтальное масштабирование |
+| ✅ | Flower UI — видно каждый запуск, очередь, время выполнения |
+| ✅ | Разные задачи в одном приложении с разными расписаниями |
+| ❌ | Нужен Redis (или другой брокер) |
+| ❌ | Два отдельных процесса (worker + beat) вместо одной строки crontab |
+| ❌ | Избыточно для одной простой задачи на одном сервере |
+
+**Когда использовать**: несколько задач с разными расписаниями, нужен retry
+при сбоях, планируется масштабирование на несколько воркеров, или важен
+визуальный мониторинг.
+
+## Сравнение подходов
+
+| | cron | systemd timer | Celery Beat |
+|---|---|---|---|
+| Зависимости | нет | нет (только Linux) | Redis + Celery |
+| Retry при сбое | ❌ | через `Restart=` | ✅ встроенный |
+| Логи | файл / syslog | journald (структур.) | stdout / Flower |
+| Мониторинг | ❌ | `systemctl status` | Flower UI |
+| Несколько воркеров | ❌ | ❌ | ✅ |
+| Пропущенный запуск | пропущен | наверстает (`Persistent=true`) | зависит от конфига |
+| Сложность настройки | ⭐ | ⭐⭐ | ⭐⭐⭐ |
+| **Когда выбрать** | Простая задача, один сервер, не критична потеря запуска | Linux-сервер, важна надёжность и видимость состояния | Много задач, нужен retry, масштабирование или мониторинг |
+
+## Тесты
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Тесты покрывают `shared/fetch_rate.py` — HTTP-запрос замокан через
+`unittest.mock`, SQLite проверяется через `tmp_path` (реальная БД во временной
+папке). Redis и Celery в тестах не нужны.
 
 ## Структура
 
